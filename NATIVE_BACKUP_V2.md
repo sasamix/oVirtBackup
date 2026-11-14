@@ -777,3 +777,25 @@ Example format:
 
 This avoids confusing a falling cumulative average with the actual current
 transfer rate during performance diagnosis.
+
+
+### Scheduler cutover state confirmed (2026-11-15)
+
+The legacy cron file still exists at `/etc/cron.d/ovirt-vm-backup`, but the
+actual backup entry is commented out:
+
+`# disabled for native timer: 00 22 * * * root /usr/local/sbin/ovirt-vm-backup/backup.py ...`
+
+Therefore there is **no active legacy cron schedule**. With
+`ovirt-backup.timer` disabled/inactive, no scheduled backup mechanism is
+currently active.
+
+The intended production state is now:
+
+- `ovirt-backup-web.service`: active;
+- `ovirt-backup-scheduler-control.service`: active;
+- `ovirt-backup.timer`: enabled + active;
+- legacy cron: left disabled/commented.
+
+The scheduler controller only manages the native timer; it does not itself
+trigger backups on a clock.
