@@ -485,6 +485,8 @@ const I18N={
     "scheduler.validation_ok":"Расписание корректно: {calendar}",
     "scheduler.saved":"Настройки планировщика сохранены.",
     "scheduler.drift":"Сохранённое расписание не совпадает с состоянием native systemd timer. Native timer остаётся выключенным, пока вы явно не перенесёте расписание на него.",
+    "scheduler.legacy_active":"Native timer выключен. Резервное копирование по расписанию сейчас остаётся на legacy cron, поэтому включать native timer не нужно.",
+    "scheduler.no_active_schedule":"Сохранённое расписание есть, но native timer выключен и legacy cron не обнаружен. Такое расписание само по себе резервное копирование не запустит.",
     "scheduler.legacy_detected":"Обнаружено старое задание cron или запущен legacy-бэкап.",
     "scheduler.enable_confirm":"Включить запуск резервного копирования по расписанию?",
     "scheduler.load_error":"Не удалось загрузить планировщик: {error}",
@@ -1144,11 +1146,31 @@ async function loadScheduler(fillForm=true){
   try{
     const d=await api("api/scheduler");
     renderScheduler(d,fillForm);
-    schedulerNotice(
-      d.in_sync===false?
-        staticText("scheduler.drift","Saved schedule differs from the native systemd timer state. The native timer stays disabled unless scheduling is explicitly migrated to it."):"",
-      d.in_sync===false?"warn":"muted"
-    );
+    const legacyActive=(d.legacy_cron_entries?.length||0)>0;
+    let schedulerMessage="";
+    let schedulerKind="muted";
+    if(d.in_sync===false){
+      if(d.config?.enabled && !d.timer?.enabled && legacyActive){
+        schedulerMessage=staticText(
+          "scheduler.legacy_active",
+          "The native timer is disabled. Scheduled backups are still handled by the legacy cron, so the native timer should remain off."
+        );
+        schedulerKind="muted";
+      }else if(d.config?.enabled && !d.timer?.enabled){
+        schedulerMessage=staticText(
+          "scheduler.no_active_schedule",
+          "A schedule is saved, but the native timer is disabled and no legacy cron was detected. The saved schedule will not start backups by itself."
+        );
+        schedulerKind="warn";
+      }else{
+        schedulerMessage=staticText(
+          "scheduler.drift",
+          "Saved schedule differs from the native systemd timer state. Review the active scheduling method before changing it."
+        );
+        schedulerKind="warn";
+      }
+    }
+    schedulerNotice(schedulerMessage,schedulerKind);
     return d;
   }catch(e){
     schedulerNotice(uiLang==="ru"?t("scheduler.load_error",{error:e.message}):("Cannot load scheduler: "+e.message),"bad");
